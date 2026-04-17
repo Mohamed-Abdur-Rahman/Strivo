@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <title>STRIVO Clinical Rehabilitation Engine</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Space Grotesk', 'sans-serif'],
+          },
+          colors: {
+            background: "#030712",
+            surface: "rgba(17, 24, 39, 0.75)",
+            surfaceBorder: "rgba(55, 65, 81, 0.6)",
+            primary: "#06b6d4",
+            primaryHover: "#0891b2",
+            accent: "#8b5cf6",
+          },
+          animation: {
+            'fade-in': 'fadeIn 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+            'slide-up': 'slideUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+            'pulse-glow': 'pulseGlow 3s ease-in-out infinite',
+            'sweep': 'sweep 2s linear infinite',
+          },
+          keyframes: {
+            fadeIn: {
+              '0%': { opacity: '0' },
+              '100%': { opacity: '1' },
+            },
+            slideUp: {
+              '0%': { opacity: '0', transform: 'translateY(24px)' },
+              '100%': { opacity: '1', transform: 'translateY(0)' },
+            },
+            pulseGlow: {
+              '0%, 100%': { opacity: 0.6, transform: 'scale(1)' },
+              '50%': { opacity: 1, transform: 'scale(1.05)' },
+            },
+            sweep: {
+              '0%': { transform: 'translateX(-100%)' },
+              '100%': { transform: 'translateX(200%)' },
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { 
+      font-family: 'Inter', sans-serif; 
+      background: #030712;
+      background-image: 
+        radial-gradient(circle at 15% 50%, rgba(6, 182, 212, 0.08) 0%, transparent 50%),
+        radial-gradient(circle at 85% 30%, rgba(139, 92, 246, 0.08) 0%, transparent 50%);
+      color: #f8fafc; 
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+    
+    /* Modern Glassmorphism for Dark Mode */
+    .glass-panel {
+      background: rgba(17, 24, 39, 0.6);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(55, 65, 81, 0.5);
+      box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.4);
+    }
+
+    .glass-input {
+      background: rgba(31, 41, 55, 0.5);
+      border: 1px solid rgba(75, 85, 99, 0.6);
+      color: #f8fafc;
+      transition: all 0.3s ease;
+    }
+    .glass-input:focus {
+      outline: none;
+      border-color: #06b6d4;
+      box-shadow: 0 0 0 3px rgba(6, 182, 212, 0.15);
+      background: rgba(31, 41, 55, 0.8);
+    }
+    
+    /* Custom scrollbar */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #374151; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #4b5563; }
+    
+    .glow-cyan { filter: drop-shadow(0 0 10px rgba(6, 182, 212, 0.6)); }
+    .glow-amber { filter: drop-shadow(0 0 10px rgba(245, 158, 11, 0.6)); }
+    .glow-rose { filter: drop-shadow(0 0 10px rgba(225, 29, 72, 0.6)); }
+    
+    .text-gradient {
+      background: linear-gradient(to right, #22d3ee, #a78bfa);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    /* EMG signal background pattern */
+    .bg-grid-pattern {
+      background-size: 40px 40px;
+      background-image: 
+        linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-primary/30 selection:text-white bg-grid-pattern">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+
+    // --- MOCK API & ENGINE ---
+    const MOCK_PATIENTS = [
+      { 
+        id: "ST-882", name: "Marcus Chen", age: 58, diagnosis: "Ischemic Stroke", affectedSide: "Right Hemiparesis", daysPostStroke: 45,
+        emg: { maxAmplitude: 140, symmetryScore: 42, fatigueIndex: 68, spasticityLevel: 2 } 
+        // low amp, poor symmetry, high fatigue, mild spasticity
+      },
+      { 
+        id: "ST-910", name: "Sarah Jenkins", age: 42, diagnosis: "Hemorrhagic Stroke", affectedSide: "Left Hemiparesis", daysPostStroke: 110,
+        emg: { maxAmplitude: 320, symmetryScore: 78, fatigueIndex: 35, spasticityLevel: 1 }
+        // decent amp, good symmetry, low fatigue, very mild spasticity
+      },
+       { 
+        id: "ST-405", name: "Robert Cole", age: 67, diagnosis: "Ischemic Stroke", affectedSide: "Right Hemiparesis", daysPostStroke: 22,
+        emg: { maxAmplitude: 65, symmetryScore: 15, fatigueIndex: 85, spasticityLevel: 4 }
+        // severe deficit, very high spasticity, easily fatigued
+      }
+    ];
+
+    const calculateRecoveryMetrics = async (patientData) => {
+      await new Promise(resolve => setTimeout(resolve, 1200));
+      const emg = patientData.emg;
+      
+      // Calculate Motor Recovery Score (0-100) based on EMG paramters
+      // Ideal maxAmplitude is ~500mV. 
+      let ampScore = Math.min((emg.maxAmplitude / 500) * 100, 100);
+      let baseScore = (ampScore * 0.4) + (emg.symmetryScore * 0.4) - (emg.spasticityLevel * 5);
+      
+      if (emg.fatigueIndex > 70) baseScore -= 10;
+      
+      let recoveryScore = Math.max(0, Math.min(Math.round(baseScore), 100));
+      
+      let phase = "Acute Deficit";
+      if (recoveryScore > 65) phase = "Advanced Recovery";
+      else if (recoveryScore > 35) phase = "Active Rehabilitation";
+
+      // Muscle group insights
+      const insights = [
+        { name: "Agonist Activation", value: Math.round(ampScore), status: ampScore > 60 ? 'optimal' : ampScore > 30 ? 'moderate' : 'critical' },
+        { name: "Bilateral Symmetry", value: emg.symmetryScore, status: emg.symmetryScore > 75 ? 'optimal' : emg.symmetryScore > 40 ? 'moderate' : 'critical' },
+        { name: "Neuromuscular Fatigue", value: emg.fatigueIndex, status: emg.fatigueIndex < 40 ? 'optimal' : emg.fatigueIndex < 70 ? 'moderate' : 'critical', inverse: true },
+        { name: "Co-contraction (Spasticity)", value: emg.spasticityLevel * 25, status: emg.spasticityLevel < 2 ? 'optimal' : emg.spasticityLevel < 3 ? 'moderate' : 'critical', inverse: true }
+      ];
+
+      return { score: recoveryScore, phase, insights };
+    };
+
+    const simulateTherapyActions = async (patient) => {
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      const emg = patient.emg;
+      const therapies = [];
+
+      // 1. Functional Electrical Stimulation (FES)
+      let fesGain = emg.maxAmplitude < 150 ? 25 : 10;
+      let fesRisk = "Low";
+      let fesNotes = "-";
+      if (emg.spasticityLevel >= 3) {
+        fesGain = 5;
+        fesRisk = "CRITICAL";
+        fesNotes = "Contraindicated: High spasticity may trigger adverse reflexes.";
+      }
+      therapies.push({ id: 1, action: "Targeted FES Therapy", projected_gain: fesGain, fatigue_risk: fesRisk, recommended: false, notes: fesNotes });
+
+      // 2. Robotic-Assisted Exoskeleton
+      let robotGain = emg.symmetryScore < 50 ? 20 : 15;
+      let robotRisk = emg.fatigueIndex > 60 ? "High" : "Medium";
+      therapies.push({ id: 2, action: "Robotic Exoskeleton Gait Sync", projected_gain: robotGain, fatigue_risk: robotRisk, recommended: false, notes: robotRisk === "High" ? "Monitor for neuromuscular exhaustion." : "-" });
+
+      // 3. High-Intensity CIMT
+      let cimtGain = 30;
+      let cimtRisk = "High";
+      let cimtNotes = "-";
+      if (emg.maxAmplitude < 100) {
+        cimtGain = 5;
+        cimtRisk = "CRITICAL";
+        cimtNotes = "Insufficient baseline motor unit recruitment.";
+      } else if (emg.fatigueIndex > 75) {
+        cimtRisk = "CRITICAL";
+        cimtNotes = "Severe fatigue risk. Patient lacks endurance.";
+      }
+      therapies.push({ id: 3, action: "High-Intensity CIMT", projected_gain: cimtGain, fatigue_risk: cimtRisk, recommended: false, notes: cimtNotes });
+
+      // 4. Mirror Visual Feedback (MVF)
+      let mvfGain = emg.symmetryScore < 30 ? 18 : 8;
+      therapies.push({ id: 4, action: "Mirror Visual Feedback (VR)", projected_gain: mvfGain, fatigue_risk: "Low", recommended: false, notes: "Excellent for safe neuroplasticity." });
+
+      // Select Optimal
+      let best = null;
+      therapies.forEach(t => {
+        if (t.fatigue_risk !== "CRITICAL") {
+          if (!best || t.projected_gain > best.projected_gain || (t.projected_gain === best.projected_gain && t.fatigue_risk === "Low")) {
+            best = t;
+          }
+        }
+      });
+      if (best) best.recommended = true;
+
+      return therapies.sort((a,b) => b.projected_gain - a.projected_gain);
+    };
+
+    // --- COMPONENTS ---
+
+    const StatsCard = ({ label, value, unit }) => (
+      <div className="bg-gray-800/40 border border-gray-700/50 rounded-xl p-3 flex flex-col justify-center items-center backdrop-blur-sm">
+        <span className="text-gray-400 text-xs font-semibold uppercase tracking-wider mb-1">{label}</span>
+        <div className="text-xl font-display font-bold text-gray-100 flex items-baseline gap-1">
+          {value} <span className="text-xs font-medium text-gray-500">{unit}</span>
+        </div>
+      </div>
+    );
+
+    const PatientInputForm = ({ onSubmit, mockPatients, loading }) => {
+      const [formData, setFormData] = useState({ 
+        name: '', age: '', diagnosis: 'Ischemic Stroke', affectedSide: 'Right Hemiparesis',
+        maxAmp: '', symmetry: '', fatigue: '', spasticity: '1'
+      });
+      
+      const loadDemo = (patient) => {
+        setFormData({ 
+          name: patient.name, age: patient.age.toString(), diagnosis: patient.diagnosis, affectedSide: patient.affectedSide,
+          maxAmp: patient.emg.maxAmplitude, symmetry: patient.emg.symmetryScore, fatigue: patient.emg.fatigueIndex, spasticity: patient.emg.spasticityLevel.toString()
+        });
+        onSubmit(patient);
+      };
+
+      const handleSubmit = (e) => {
+        e.preventDefault();
+        onSubmit({
+          id: "CU-NEW", name: formData.name || "Custom Subject", age: parseInt(formData.age) || 50, diagnosis: formData.diagnosis, affectedSide: formData.affectedSide, daysPostStroke: 30,
+          emg: { 
+            maxAmplitude: parseInt(formData.maxAmp) || 150, symmetryScore: parseInt(formData.symmetry) || 50, 
+            fatigueIndex: parseInt(formData.fatigue) || 50, spasticityLevel: parseInt(formData.spasticity) || 2
+          }
+        });
+      };
+
+      return (
+        <div className="glass-panel rounded-2xl overflow-hidden transition-all duration-300">
+          <div className="px-6 py-4 border-b border-gray-700/50 flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-cyan-500/10 rounded-lg border border-cyan-500/20 text-cyan-400">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
+              </div>
+              <h2 className="font-display font-bold space-x-1 text-gray-100 tracking-wide text-lg">Patient Assessment</h2>
+            </div>
+          </div>
+          <div className="p-6">
+            <div className="flex flex-wrap gap-2 mb-6">
+               <span className="text-xs font-semibold text-gray-500 uppercase tracking-widest pt-1.5 mr-2">Presets:</span>
+               {mockPatients.map((p) => (
+                 <button key={p.id} type="button" 
+                  className="text-xs bg-gray-800 text-gray-300 font-medium py-1.5 px-4 rounded-full border border-gray-700 hover:border-cyan-500 hover:text-cyan-400 transition-all duration-200" 
+                  onClick={() => loadDemo(p)}>
+                  {p.name}
+                 </button>
+               ))}
+            </div>
+            
+            <form onSubmit={handleSubmit} className="space-y-6">
+               <div className="space-y-4">
+                 <h3 className="text-xs font-bold text-gray-500 uppercase tracking-widest border-b border-gray-800 pb-2">Clinical Profile</h3>
+                 <div className="grid grid-cols-2 gap-4">
+                   <div>
+                     <label className="block text-xs font-medium text-gray-400 mb-1.5">Age</label>
+                     <input type="number" className="glass-input w-full text-sm p-2.5 rounded-lg" value={formData.age} onChange={e => setFormData({...formData, age: e.target.value})} placeholder="e.g. 58" />
+                   </div>
+                   <div>
+                     <label className="block text-xs font-medium text-gray-400 mb-1.5">Affected Side</label>
+                     <select className="glass-input w-full text-sm p-2.5 rounded-lg" value={formData.affectedSide} onChange={e => setFormData({...formData, affectedSide: e.target.value})}>
+                       <option>Right Hemiparesis</option><option>Left Hemiparesis</option><option>Bilateral</option>
+                     </select>
+                   </div>
+                 </div>
+               </div>
+
+               <div className="space-y-4">
+                 <h3 className="text-xs font-bold text-cyan-500 uppercase tracking-widest border-b border-gray-800 pb-2 flex items-center gap-2">
+                   <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                   Baseline EMG Metrics
+                 </h3>
+                 <div className="grid grid-cols-2 gap-4">
+                   <div>
+                     <label className="block text-xs font-medium text-gray-400 mb-1.5">Max Amplitude (mV)</label>
+                     <input type="number" className="glass-input w-full text-sm p-2.5 rounded-lg" value={formData.maxAmp} onChange={e => setFormData({...formData, maxAmp: e.target.value})} placeholder="10 - 600" />
+                   </div>
+                   <div>
+                     <label className="block text-xs font-medium text-gray-400 mb-1.5">Symmetry Score (0-100)</label>
+                     <input type="number" className="glass-input w-full text-sm p-2.5 rounded-lg" value={formData.symmetry} onChange={e => setFormData({...formData, symmetry: e.target.value})} placeholder="100 = Perfect" />
+                   </div>
+                   <div>
+                     <label className="block text-xs font-medium text-gray-400 mb-1.5">Fatigue Index (%)</label>
+                     <input type="number" className="glass-input w-full text-sm p-2.5 rounded-lg" value={formData.fatigue} onChange={e => setFormData({...formData, fatigue: e.target.value})} placeholder="Lower is better" />
+                   </div>
+                   <div>
+                     <label className="block text-xs font-medium text-gray-400 mb-1.5">Ashworth Spasticity</label>
+                     <select className="glass-input w-full text-sm p-2.5 rounded-lg" value={formData.spasticity} onChange={e => setFormData({...formData, spasticity: e.target.value})}>
+                       <option value="0">0 - None</option><option value="1">1 - Mild</option><option value="2">2 - Moderate</option><option value="3">3 - Severe</option><option value="4">4 - Rigid</option>
+                     </select>
+                   </div>
+                 </div>
+               </div>
+
+              <div className="pt-4 border-t border-gray-800">
+                <button type="submit" disabled={loading} 
+                  className="w-full relative group overflow-hidden bg-cyan-600 hover:bg-cyan-500 text-white font-semibold py-3 rounded-xl transition-all shadow-[0_0_15px_rgba(6,182,212,0.3)] hover:shadow-[0_0_25px_rgba(6,182,212,0.5)] disabled:opacity-50 disabled:shadow-none">
+                  <div className="absolute inset-0 w-full h-full bg-gradient-to-r from-transparent via-white/20 to-transparent -translate-x-full group-hover:animate-sweep pointer-events-none"></div>
+                  <span className="relative z-10 flex items-center justify-center gap-2">
+                    {loading ? (
+                      <><svg className="animate-spin h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg> Processing Signal Data...</>
+                    ) : "Initialize Engine"}
+                  </span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      );
+    };
+
+    const RecoveryScoreCard = ({ data }) => {
+      const { score, phase } = data;
+      
+      let theme = { color: 'text-cyan-400', stroke: 'text-cyan-500', glow: 'glow-cyan', bg: 'bg-cyan-500/10' };
+      if (score < 40) theme = { color: 'text-rose-400', stroke: 'text-rose-500', glow: 'glow-rose', bg: 'bg-rose-500/10' };
+      else if (score < 70) theme = { color: 'text-amber-400', stroke: 'text-amber-500', glow: 'glow-amber', bg: 'bg-amber-500/10' };
+      
+      return (
+        <div className={`glass-panel rounded-2xl overflow-hidden flex flex-col transition-all h-full`}>
+          <div className="px-6 py-4 flex items-center justify-between border-b border-gray-700/50">
+            <h2 className="font-display font-medium text-gray-200 tracking-wide">Motor Recovery Index</h2>
+            <span className={`px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider ${theme.bg} ${theme.color} border border-current`}>
+              {phase}
+            </span>
+          </div>
+          <div className="flex-grow flex flex-col items-center justify-center p-6 relative">
+            {/* Ambient Background Glow */}
+            <div className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-40 h-40 rounded-full blur-[40px] opacity-20 ${theme.bg.replace('/10', '')}`}></div>
+            
+            <div className="relative z-10 drop-shadow-2xl">
+              <svg className="w-40 h-40 transform -rotate-90">
+                 {/* Track */}
+                 <circle cx="80" cy="80" r="70" stroke="currentColor" strokeWidth="8" fill="transparent" className="text-gray-800" />
+                 {/* Progress Indicator */}
+                 <circle cx="80" cy="80" r="70" stroke="currentColor" strokeWidth="8" fill="transparent" 
+                  strokeDasharray="439.8" strokeDashoffset={439.8 - (439.8 * score) / 100} 
+                  className={`${theme.stroke} ${theme.glow} transition-all duration-[1.5s] ease-out`} 
+                  strokeLinecap="round" />
+              </svg>
+              <div className="absolute inset-0 flex items-center justify-center flex-col">
+                <span className={`text-5xl font-display font-black ${theme.color}`}>{score}</span>
+                <span className="text-gray-500 text-xs font-bold mt-1 uppercase tracking-widest text-[10px]">Score</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    const EMGInsightsPanel = ({ insights }) => {
+      return (
+        <div className="glass-panel rounded-2xl overflow-hidden flex flex-col h-full">
+          <div className="px-6 py-4 border-b border-gray-700/50 flex items-center gap-3">
+             <div className="p-1.5 bg-violet-500/10 rounded lg border border-violet-500/20 text-violet-400">
+               <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
+             </div>
+            <h2 className="font-display font-medium text-gray-200 tracking-wide text-lg">Myoelectric Diagnostics</h2>
+          </div>
+          <div className="flex-grow p-6 flex flex-col justify-between gap-5">
+            {insights.map((f, i) => {
+               // Determine colors based on status
+               let barColor = 'from-cyan-400 to-blue-500';
+               let trackColor = 'bg-gray-800';
+               let badgeColor = 'text-cyan-400 bg-cyan-400/10 border border-cyan-400/20';
+               
+               if (f.status === 'critical') {
+                 barColor = 'from-rose-500 to-red-600'; badgeColor = 'text-rose-400 bg-rose-400/10 border border-rose-400/20';
+               } else if (f.status === 'moderate') {
+                 barColor = 'from-amber-400 to-orange-500'; badgeColor = 'text-amber-400 bg-amber-400/10 border border-amber-400/20';
+               }
+
+               return (
+                 <div key={f.name} className="animate-fade-in" style={{animationDelay: `${i * 150}ms`}}>
+                   <div className="flex justify-between text-sm mb-2">
+                    <span className="text-gray-300 font-medium">{f.name}</span>
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${badgeColor}`}>{f.value}%</span>
+                   </div>
+                   <div className={`w-full ${trackColor} rounded-full h-1.5 overflow-hidden`}>
+                    <div className={`bg-gradient-to-r ${barColor} h-1.5 rounded-full transition-all duration-1000 relative`} 
+                         style={{width: `${f.value}%`}}>
+                         <div className="absolute inset-0 bg-white/20 animate-pulse-glow"></div>
+                    </div>
+                   </div>
+                 </div>
+               )
+            })}
+          </div>
+        </div>
+      );
+    };
+
+    const TherapySimulatorTable = ({ simulations }) => (
+      <div className="overflow-x-auto">
+        <table className="w-full text-left">
+          <thead>
+            <tr className="border-b border-gray-700/50">
+               <th className="py-4 px-6 text-[11px] font-bold uppercase tracking-widest text-gray-500">Rehabilitation Modality</th>
+               <th className="py-4 px-6 text-[11px] font-bold uppercase tracking-widest text-gray-500 text-center">Projected Gain</th>
+               <th className="py-4 px-6 text-[11px] font-bold uppercase tracking-widest text-gray-500 text-center">Safety Risk</th>
+               <th className="py-4 px-6 text-[11px] font-bold uppercase tracking-widest text-gray-500 text-center">AI Guidance</th>
+            </tr>
+          </thead>
+          <tbody>
+            {simulations.map((sim, i) => (
+               <tr key={sim.id} className={`group border-b border-gray-800 hover:bg-gray-800/40 transition-colors animate-fade-in ${sim.recommended ? 'bg-cyan-900/10' : ''}`} style={{animationDelay: `${i * 100}ms`}}>
+                 <td className="py-4 px-6">
+                    <div className="font-medium text-sm text-gray-200">{sim.action}</div>
+                    {sim.notes !== "-" && <div className="text-xs text-rose-400 mt-1 font-medium flex items-start gap-1.5">
+                      <svg className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+                      {sim.notes}
+                    </div>}
+                 </td>
+                 <td className="py-4 px-6 text-center">
+                  <div className="inline-flex items-center text-cyan-400 font-display font-bold">
+                    +{sim.projected_gain}%
+                  </div>
+                 </td>
+                 <td className="py-4 px-6 text-center">
+                    <span className={`text-[10px] font-bold px-2.5 py-1 rounded-md uppercase tracking-wider border
+                      ${sim.fatigue_risk === 'CRITICAL' ? 'bg-rose-500/10 text-rose-400 border-rose-500/20' : 
+                        sim.fatigue_risk === 'High' ? 'bg-orange-500/10 text-orange-400 border-orange-500/20' : 
+                        sim.fatigue_risk === 'Medium' ? 'bg-amber-500/10 text-amber-400 border-amber-500/20' : 
+                        'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'}`}>
+                      {sim.fatigue_risk}
+                    </span>
+                 </td>
+                 <td className="py-4 px-6 text-center">
+                    {sim.recommended ? 
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[10px] uppercase tracking-wider font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 rounded-md shadow-[0_0_10px_rgba(6,182,212,0.2)]">
+                        <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd"></path></svg>
+                        Optimal
+                      </span> : 
+                      <span className="inline-flex py-1 px-3 text-gray-600">—</span>}
+                 </td>
+               </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+
+    const OptimalTherapyCard = ({ simulations }) => {
+      const rec = simulations.find(s => s.recommended);
+      if (!rec) return (
+        <div className="bg-rose-500/10 border border-rose-500/30 p-5 rounded-xl text-rose-300 font-medium flex items-center gap-3 mt-6 animate-slide-up">
+          <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+          <p className="text-sm">Engine Warning: High baseline risks detected. Manual clinical review required before proceeding with any modality.</p>
+        </div>
+      );
+      return (
+        <div className="relative overflow-hidden bg-gradient-to-r from-gray-800 to-gray-900 border border-cyan-500/30 rounded-xl p-6 shadow-2xl mt-6 animate-slide-up flex flex-col md:flex-row gap-6 items-center">
+          {/* Decorative Glow */}
+          <div className="absolute top-0 right-0 w-64 h-64 bg-cyan-500/10 rounded-full blur-[50px] -translate-y-1/2 translate-x-1/3"></div>
+          
+          <div className="relative z-10 flex-shrink-0 bg-cyan-500/10 p-4 rounded-full border border-cyan-500/30 text-cyan-400 shadow-[0_0_15px_rgba(6,182,212,0.3)]">
+             <svg className="w-8 h-8" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"></path></svg>
+          </div>
+          
+          <div className="relative z-10 flex-grow text-center md:text-left">
+            <div className="text-cyan-400 text-[10px] font-bold uppercase tracking-widest mb-1.5 flex items-center justify-center md:justify-start gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse"></span>
+              Selected Efficacy Pathway
+            </div>
+            <h3 className="text-xl font-display font-bold mb-1 text-white">{rec.action}</h3>
+            <p className="text-gray-400 text-sm max-w-xl">
+              Projected to yield a <strong className="text-cyan-300">+{rec.projected_gain}%</strong> recovery gain with a highly favorable neuromuscular safety profile.
+            </p>
+          </div>
+        </div>
+      );
+    };
+
+    const Dashboard = () => {
+      const [patient, setPatient] = useState(null);
+      const [metrics, setMetrics] = useState(null);
+      const [simulations, setSimulations] = useState(null);
+      const [loading, setLoading] = useState(false);
+      const [simulating, setSimulating] = useState(false);
+
+      const handleAnalyze = async (data) => {
+        setLoading(true); setMetrics(null); setSimulations(null); setPatient(data);
+        const result = await calculateRecoveryMetrics(data);
+        setMetrics(result); setLoading(false);
+      };
+
+      const handleSimulate = async () => {
+        if (!patient || !metrics) return;
+        setSimulating(true);
+        const results = await simulateTherapyActions(patient);
+        setSimulations(results); setSimulating(false);
+      };
+
+      return (
+        <div className="min-h-screen relative pb-10">
+          {/* Header */}
+          <header className="border-b border-gray-800 bg-gray-900/50 backdrop-blur-md sticky top-0 z-50">
+            <div className="max-w-[1400px] mx-auto px-6 py-4 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-cyan-500 to-blue-600 text-white flex items-center justify-center shadow-[0_0_20px_rgba(6,182,212,0.4)]">
+                   <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                </div>
+                <div>
+                  <h1 className="text-xl font-display font-bold text-white tracking-tight">
+                    STRIVO <span className="text-gray-500 font-light px-1">|</span> <span className="text-transparent bg-clip-text bg-gradient-to-r from-gray-100 to-gray-400">Rehabilitation Engine</span>
+                  </h1>
+                </div>
+              </div>
+              <div className="flex items-center gap-4">
+                <div className="hidden md:flex items-center gap-2 bg-gray-800/80 px-3 py-1.5 rounded-md border border-gray-700/50">
+                   <div className="w-2 h-2 rounded-full bg-cyan-500 animate-pulse"></div>
+                   <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Neural Link Active</span>
+                </div>
+                <div className="w-8 h-8 rounded-full bg-gray-800 border border-gray-700 flex items-center justify-center text-gray-400">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
+                </div>
+              </div>
+            </div>
+          </header>
+
+          <main className="max-w-[1400px] mx-auto px-4 sm:px-6 pt-8">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              
+              {/* Left Column: Input Forms & Base Info */}
+              <div className="lg:col-span-4 flex flex-col gap-6 animate-slide-up" style={{animationDelay: '100ms'}}>
+                <PatientInputForm onSubmit={handleAnalyze} mockPatients={MOCK_PATIENTS} loading={loading} />
+                
+                {patient && !loading && (
+                   <div className="grid grid-cols-2 gap-4">
+                     <StatsCard label="Patient" value={patient.age} unit="yrs" />
+                     <StatsCard label="Post-Stroke" value={patient.daysPostStroke} unit="days" />
+                   </div>
+                )}
+
+                {loading && (
+                  <div className="glass-panel p-8 rounded-2xl text-center border-cyan-500/30">
+                     <div className="relative w-16 h-16 mx-auto mb-4">
+                        <div className="absolute inset-0 border-4 border-gray-700 rounded-full"></div>
+                        <div className="absolute inset-0 border-4 border-cyan-500 rounded-full border-t-transparent animate-spin"></div>
+                     </div>
+                    <p className="text-cyan-400 font-medium text-sm animate-pulse tracking-wide">Processing EMG Telemetry...</p>
+                  </div>
+                )}
+              </div>
+              
+              {/* Right Column: Engine Output */}
+              <div className="lg:col-span-8 flex flex-col gap-6">
+                {metrics ? (
+                  <div className="flex flex-col gap-6">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 h-[260px]">
+                      <div className="animate-slide-up h-full" style={{animationDelay: '200ms'}}>
+                        <RecoveryScoreCard data={metrics} />
+                      </div>
+                      <div className="animate-slide-up h-full" style={{animationDelay: '300ms'}}>
+                        <EMGInsightsPanel insights={metrics.insights} />
+                      </div>
+                    </div>
+                    
+                    <div className="glass-panel rounded-2xl overflow-hidden animate-slide-up" style={{animationDelay: '400ms'}}>
+                      <div className="px-6 py-5 flex flex-col sm:flex-row justify-between items-start sm:items-center border-b border-gray-700/50 bg-gray-800/20 gap-4">
+                        <div>
+                          <h2 className="font-display font-medium text-gray-200 tracking-wide text-lg flex items-center gap-2">
+                             <svg className="w-5 h-5 text-accent" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"></path></svg>
+                             Intervention Simulator
+                          </h2>
+                          <p className="text-xs text-gray-500 font-medium mt-1">Predictive modeling of rehabilitation pathways</p>
+                        </div>
+                        <button onClick={handleSimulate} disabled={simulating} 
+                          className="bg-gray-800 border border-gray-600 hover:bg-gray-700 text-gray-200 px-5 py-2.5 rounded-lg text-sm font-semibold transition-all shadow-lg active:scale-95 disabled:opacity-50 disabled:active:scale-100 flex items-center gap-2">
+                          {simulating ? (
+                            <><svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-cyan-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg> Running Matrix...</>
+                          ) : (
+                            <><svg className="w-4 h-4 text-accent" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path><path strokeLinecap="round" strokeLinejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg> Execute Simulation</>
+                          )}
+                        </button>
+                      </div>
+                      
+                      {simulations ? (
+                         <div className="p-1">
+                           <TherapySimulatorTable simulations={simulations} />
+                           <div className="px-6 pb-6">
+                             <OptimalTherapyCard simulations={simulations} />
+                           </div>
+                         </div>
+                      ) : (
+                        <div className="p-16 text-center">
+                          <div className="w-16 h-16 bg-gray-800/50 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-gray-700">
+                             <svg className="w-8 h-8 text-gray-600" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"></path></svg>
+                          </div>
+                          <h3 className="text-gray-300 font-medium mb-1">Awaiting Simulation Directive</h3>
+                          <p className="text-gray-500 text-sm max-w-sm mx-auto">Click "Execute Simulation" to model potential rehabilitation trajectories and verify muscular safety protocols.</p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="h-full min-h-[500px] border border-gray-800 rounded-2xl flex flex-col items-center justify-center bg-gray-900/30 backdrop-blur-sm animate-fade-in p-8 text-center transition-all bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjAiIGhlaWdodD0iMjAiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PGNpcmNsZSBjeD0iMiIgY3k9IjIiIHI9IjEiIGZpbGw9InJnYmEoMjU1LDI1NSwyNTUsMC4wNSkiLz48L3N2Zz4=')]">
+                    <div className="w-20 h-20 bg-gray-800 rounded-full shadow-inner flex items-center justify-center mb-6 border border-gray-700/50">
+                       <svg className="w-10 h-10 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
+                    </div>
+                    <h3 className="text-xl font-display font-medium text-gray-400 mb-2">Subject Data Required</h3>
+                    <p className="max-w-md text-gray-500 text-sm leading-relaxed">Initialize the engine by providing baseline EMG attributes or utilizing a pre-configured clinical profile.</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </main>
+        </div>
+      );
+    };
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<Dashboard />);
+  </script>
+</body>
+</html>
